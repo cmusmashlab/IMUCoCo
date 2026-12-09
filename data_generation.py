@@ -839,7 +839,7 @@ def process_imucoco(args):
 
     The IMU stream is calibrated into the SMPL model frame:
         ori_glb = R_nav2model @ R_sensor2nav @ R_bone2sensor
-        acc_glb = R_nav2model @ acc_nav  -  accel_offset_model
+        acc_glb = -9.8067 * R_nav2model @ R_sensor2nav @ acc_sensor
     The pose stream is forward-kinematic'd to obtain joint orientations, joint/vertex
     positions, virtual-IMU readings at the acceleration sampling points, and foot-
     ground contact probabilities.
@@ -902,12 +902,10 @@ def process_imucoco(args):
         imu_data = np.load(imu_file, allow_pickle=True)
         cal_data = np.load(cal_file, allow_pickle=True)
 
-        # Calibration constants. R_nav2model and accel_offset_model are shared across all
-        # devices in this recording (they describe the world↔model frame transform measured
-        # at the wrist during the lab T-pose); R_bone2sensor is per device.
+        # Calibration constants. R_nav2model is shared across all devices in this recording
+        # (it describes the world↔model frame transform measured at the wrist during the
+        # lab T-pose); R_bone2sensor is per device.
         R_nav2model = torch.tensor(cal_data['R_nav2model']).float()
-        accel_offset_model = torch.tensor(cal_data['accel_offset_model']).float() \
-            if 'accel_offset_model' in cal_data.files else torch.zeros(3)
 
         devices = list(imu_data['devices'])
         n_imu_frames = int(imu_data['n_frames'])
@@ -942,8 +940,8 @@ def process_imucoco(args):
             # ori_glb = R_nav2model @ R_sensor2nav @ R_bone2sensor
             imu_ori[:, di] = R_nav2model @ R_s2n @ R_b2s
 
-            # acc_glb = R_nav2model @ acc_nav - accel_offset_model
-            imu_acc[:, di] = (R_nav2model @ acc[:, :, None]).squeeze(-1) - accel_offset_model
+            # acc_glb = -9.8067 * R_nav2model @ R_sensor2nav @ acc_sensor
+            imu_acc[:, di] = -9.8067 * (R_nav2model @ R_s2n @ acc[:, :, None]).squeeze(-1)
 
         # Format: orientation as 6D (first 2 rows of rotmat) + acceleration = 9D per device
         ori_6d = imu_ori[:, :, :, :2].transpose(2, 3).flatten(2)  # (T, n_devices, 6)

@@ -251,6 +251,7 @@ class IMUDataSimulator:
         imu_acc = IMU_YUP_TO_ZUP @ imu_acc
 
         imu_quat = axis_angle_to_quaternion(rotation_matrix_to_axis_angle(imu_ori))[0]   # wxyz
+        imu_acc = quaternion_to_rotation_matrix(imu_quat)[0].T @ imu_acc / -9.8067
 
         user_id = 'simulation'
         device_type = IMU_DEVICE_TYPE[device_idx]

@@ -1017,7 +1017,8 @@ def _update_t_pose_calibration_from_buffer_on_server():
             # r_bone2sen = r_sen2erth.T @ r_glb2erth
             IMU_R_BONE2SEN[device_id] = r_bone2sen.float()
 
-            acc_erth_zup = np.mean(middle_motion_data[:, :3], axis=0).astype(np.float32)
+            acc_erth_zup = R.from_quat(quat=middle_motion_data[:, 3:], scalar_first=True).apply(middle_motion_data[:, :3])
+            acc_erth_zup = (-9.8067 * np.mean(acc_erth_zup, axis=0)).astype(np.float32)
             # user acceleration at T-pose measured in earth frame
             acc_erth = IMU_ZUP_TO_YUP @ torch.tensor(acc_erth_zup).float() # convert z-up to y-up
             acc_glb_offset = r_glb2erth.T @ torch.tensor(acc_erth, dtype=torch.float) # user acceleration at global frame, which should be corrected to 0 at T-pose;
@@ -1040,8 +1041,8 @@ def _update_t_pose_calibration_from_buffer_on_server():
 def _imu_calibration(raw_imu_quat_acc, device_id):
     # print("raw_imu_quat_acc", raw_imu_quat_acc.shape, raw_imu_quat_acc)
     quat = raw_imu_quat_acc[3:]
-    acc_erth_z_up = raw_imu_quat_acc[:3]
     r_sen2erth_z_up = torch.tensor(R.from_quat(quat=quat, scalar_first=True).as_matrix()).float()
+    acc_erth_z_up = -9.8067 * (r_sen2erth_z_up @ torch.tensor(raw_imu_quat_acc[:3]).float())
 
     r_sen2erth = IMU_ZUP_TO_YUP @ r_sen2erth_z_up @ IMU_ZUP_TO_YUP.T # convert z-up to y-up
     acc_erth = IMU_ZUP_TO_YUP @ acc_erth_z_up # convert z-up to y-up
@@ -1049,7 +1050,7 @@ def _imu_calibration(raw_imu_quat_acc, device_id):
     # print("original sen2earth", r_sen2erth)
     r_bone2glb = IMU_R_GLB2ERTH[device_id].T @ r_sen2erth @ IMU_R_BONE2SEN[device_id]
     # print("calibrated rbone2glb", r_bone2glb)
-    acc_glb = IMU_R_GLB2ERTH[device_id].T @ torch.tensor(acc_erth).float() - IMU_ACC_OFFSET[device_id]
+    acc_glb = IMU_R_GLB2ERTH[device_id].T @ acc_erth - IMU_ACC_OFFSET[device_id]
 
     return r_bone2glb.float(), acc_glb.float()
 
